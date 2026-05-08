@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Velocity-Space Scattering Diagram</title>
+  <style>
+    :root {
+      --bg: #14142a;
+      --panel: #10102a;
+      --plot: #0c0c20;
+      --line: #33335a;
+      --grid: rgba(136, 136, 187, 0.16);
+      --tick: #9999bb;
+      --text: #dde0ff;
+      --muted: #55558a;
+      --field: #181830;
+      --field-hover: #252548;
+      --cyan: #4fc3f7;
+      --orange: #ffb74d;
+      --green: #88e888;
+      --red: #ff8899;
+      --violet: #ccaaff;
+      --yellow: #ffdd55;
+      --hot: #ff6644;
+      --title-row: clamp(34px, 4.5vh, 44px);
+      --title-gap: 5px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, Helvetica, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100vw;
+      height: 100vh;
+      padding: clamp(8px, 1vw, 14px);
+      display: grid;
+      grid-template-columns: minmax(0, 1.28fr) minmax(230px, 0.72fr) minmax(250px, 0.56fr);
+      grid-template-rows: minmax(0, 1fr) clamp(82px, 12vh, 104px);
+      gap: clamp(8px, 1vw, 16px);
+    }
+
+    .plot-shell,
+    .mini-stack,
+    .parameters {
+      min-width: 0;
+      align-self: start;
+      height: calc(100% - 8px);
+    }
+
+    .plot-shell {
+      display: grid;
+      grid-template-rows: var(--title-row) var(--title-gap) minmax(0, 1fr);
+      gap: 0;
+      min-height: 0;
+    }
+
+    h1 {
+      margin: 0;
+      color: var(--text);
+      text-align: center;
+      font-size: clamp(17px, 1.4vw, 24px);
+      line-height: 1.2;
+      letter-spacing: 0;
+      align-self: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      background: var(--plot);
+      border: 1px solid var(--line);
+    }
+
+    #mainCanvas {
+      height: 100%;
+    }
+
+    .legend {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      padding: 8px 10px;
+      background: rgba(26, 26, 58, 0.9);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      color: #ccccee;
+      line-height: 1.55;
+    }
+
+    .legend .swatch {
+      display: inline-block;
+      width: 26px;
+      height: 3px;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    .main-wrap {
+      position: relative;
+      min-height: 0;
+      grid-row: 3;
+    }
+
+    .mini-stack {
+      display: grid;
+      grid-template-rows: var(--title-row) var(--title-gap) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.23fr);
+      gap: 0;
+      padding-top: 0;
+      min-height: 0;
+    }
+
+    .mini-stack::before {
+      content: "";
+      display: block;
+    }
+
+    .mini-chart {
+      min-height: 0;
+    }
+
+    .mini-chart:nth-child(1) { grid-row: 3; }
+    .mini-chart:nth-child(2) { grid-row: 4; }
+    .mini-chart:nth-child(3) { grid-row: 5; }
+
+    .mini-chart canvas {
+      height: 100%;
+      min-height: 0;
+    }
+
+    .parameters {
+      background: var(--panel);
+      border: 1px solid transparent;
+      padding: 0;
+      display: grid;
+      grid-template-rows: var(--title-row) var(--title-gap) repeat(3, minmax(0, 1fr)) minmax(0, 1.55fr);
+      gap: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .param-title {
+      margin: 0;
+      padding: 0 10px;
+      background: #2e2e6a;
+      border: 1px solid #5555aa;
+      border-radius: 0 0 8px 8px;
+      color: var(--text);
+      text-align: center;
+      font-size: clamp(17px, 1.35vw, 22px);
+      font-weight: 700;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+    }
+
+    .param-row {
+      border-top: 1px solid #252550;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 104px;
+      column-gap: 10px;
+      align-content: center;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .param-row:nth-of-type(1) { grid-row: 3; }
+    .param-row:nth-of-type(2) { grid-row: 4; }
+    .param-row:nth-of-type(3) { grid-row: 5; }
+
+    .param-row:last-child {
+      border-bottom: 1px solid #252550;
+    }
+
+    .param-symbol {
+      margin: 0 0 7px;
+      font-weight: 700;
+      font-size: clamp(18px, 1.28vw, 23px);
+      line-height: 1.05;
+    }
+
+    .param-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: clamp(13px, 0.92vw, 16px);
+      font-style: italic;
+      line-height: 1.25;
+    }
+
+    .value {
+      text-align: right;
+      align-self: center;
+      white-space: nowrap;
+      width: 104px;
+    }
+
+    .value strong,
+    .split-value strong {
+      display: block;
+      color: #f0f0ff;
+      font-size: clamp(14px, 1.02vw, 17px);
+      line-height: 1.35;
+    }
+
+    .value span,
+    .split-value span {
+      display: block;
+      color: #9999cc;
+      font-size: clamp(12px, 0.86vw, 15px);
+      line-height: 1.35;
+    }
+
+    .split-param {
+      border-top: 1px solid #252550;
+      border-bottom: 1px solid #252550;
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      min-height: 0;
+      overflow: hidden;
+      grid-row: 6;
+    }
+
+    .split-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 104px;
+      column-gap: 10px;
+      align-content: center;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .split-value {
+      justify-self: end;
+      text-align: right;
+      width: 104px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0;
+      min-height: 0;
+      align-content: center;
+    }
+
+    .controls-title {
+      color: var(--muted);
+      font-size: 14px;
+      font-style: italic;
+      white-space: nowrap;
+    }
+
+    .control-input-row {
+      display: grid;
+      grid-template-columns: 118px minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+      width: min(980px, 100%);
+      margin: 0 auto;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(125px, 1fr));
+      gap: clamp(10px, 1.3vw, 16px);
+      min-width: 0;
+    }
+
+    label {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      color: var(--tick);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      min-width: 0;
+      height: 32px;
+      padding: 6px 9px;
+      background: var(--field);
+      border: 1px solid var(--line);
+      color: #e0e0ff;
+      font: inherit;
+      outline: none;
+    }
+
+    input[type="number"]:focus {
+      background: var(--field-hover);
+      border-color: #5555aa;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr) max-content;
+      align-items: center;
+      gap: 6px;
+      color: var(--tick);
+      font-weight: 700;
+      font-size: 16px;
+      width: 81.818182%;
+      margin: 0 auto;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #3a5f8a;
+    }
+
+    .slider-value {
+      color: #e0e0ff;
+      text-align: left;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    .math {
+      font-family: "Times New Roman", Times, serif;
+      font-style: italic;
+      letter-spacing: 0;
+    }
+
+    .math sub {
+      font-size: 0.72em;
+      line-height: 0;
+    }
+
+    .vec {
+      position: relative;
+      display: inline-block;
+      padding: 0 0.03em;
+      line-height: 1;
+    }
+
+    .vec::before {
+      content: "";
+      position: absolute;
+      left: 0.02em;
+      right: -0.12em;
+      top: -0.18em;
+      border-top: 1px solid currentColor;
+    }
+
+    .vec::after {
+      content: "";
+      position: absolute;
+      right: -0.15em;
+      top: -0.255em;
+      width: 0.28em;
+      height: 0.28em;
+      border-top: 1px solid currentColor;
+      border-right: 1px solid currentColor;
+      transform: rotate(45deg);
+    }
+
+    @media (max-width: 1050px), (max-height: 650px) {
+      body {
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .mini-stack {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(3, minmax(180px, 1fr));
+        padding-top: 0;
+      }
+
+      .mini-chart:nth-child(1),
+      .mini-chart:nth-child(2),
+      .mini-chart:nth-child(3) {
+        grid-row: auto;
+      }
+
+      .parameters {
+        min-height: 470px;
+      }
+
+      .controls {
+        width: 100%;
+      }
+
+      .slider-row {
+        width: min(760px, 100%);
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app {
+        padding: 10px;
+      }
+
+      #mainCanvas,
+      .main-wrap {
+        min-height: 360px;
+      }
+
+      .field-row,
+      .control-input-row,
+      .slider-row {
+        grid-template-columns: 1fr;
+      }
+
+      .slider-value {
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="plot-shell">
+      <h1>Velocity-Space Scattering Diagram</h1>
+      <div class="main-wrap">
+        <canvas id="mainCanvas"></canvas>
+        <div class="legend">
+          <div><span class="swatch" style="background: var(--cyan)"></span><span class="math"><span class="vec">v</span><sub>10</sub></span> circle</div>
+          <div><span class="swatch" style="background: var(--orange)"></span><span class="math"><span class="vec">v</span><sub>20</sub></span> circle</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mini-stack">
+      <div class="mini-chart"><canvas id="theta1Canvas"></canvas></div>
+      <div class="mini-chart"><canvas id="theta2Canvas"></canvas></div>
+      <div class="mini-chart"><canvas id="thetaCanvas"></canvas></div>
+    </section>
+
+    <aside class="parameters">
+      <h2 class="param-title">Parameters</h2>
+      <div class="param-row">
+        <div>
+          <p class="param-symbol math" style="color: var(--green)">θ<sub>1</sub></p>
+          <p class="param-desc">Lab angle - particle 1</p>
+        </div>
+        <div class="value"><strong id="theta1Rad"></strong><span id="theta1Deg"></span></div>
+      </div>
+      <div class="param-row">
+        <div>
+          <p class="param-symbol math" style="color: var(--red)">θ<sub>2</sub></p>
+          <p class="param-desc">Lab angle - particle 2</p>
+        </div>
+        <div class="value"><strong id="theta2Rad"></strong><span id="theta2Deg"></span></div>
+      </div>
+      <div class="param-row">
+        <div>
+          <p class="param-symbol math" style="color: var(--violet)">θ = θ<sub>1</sub> + θ<sub>2</sub></p>
+          <p class="param-desc">Total lab opening angle</p>
+        </div>
+        <div class="value"><strong id="thetaRad"></strong><span id="thetaDeg"></span></div>
+      </div>
+      <div class="split-param">
+        <div class="split-item">
+          <div>
+            <p class="param-symbol math" style="color: #6ec6f5">θ<sub>10</sub></p>
+            <p class="param-desc">CM scattering angle</p>
+          </div>
+          <div class="split-value"><strong id="theta10Rad"></strong><span id="theta10Deg"></span></div>
+        </div>
+        <div class="split-item">
+          <div>
+            <p class="param-symbol math" style="color: #6ec6f5">θ<sub>10,crit</sub></p>
+            <p class="param-desc">Critical CM angle</p>
+          </div>
+          <div class="split-value"><strong id="thetaCritRad"></strong><span id="thetaCritDeg"></span></div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="controls" aria-label="Input controls">
+      <div class="control-input-row">
+        <div class="controls-title">Input Controls:</div>
+        <div class="field-row">
+          <label><span class="math"><span class="vec">V</span></span> <input id="vInput" type="number" step="0.01" min="0.01" value="1.00"></label>
+          <label><span class="math"><span class="vec">v</span><sub>10</sub></span> <input id="v10Input" type="number" step="0.01" min="0.01" value="0.35"></label>
+          <label><span class="math"><span class="vec">v</span><sub>20</sub></span> <input id="v20Input" type="number" step="0.01" min="0.01" value="0.65"></label>
+        </div>
+      </div>
+      <div class="slider-row">
+        <span class="math">θ<sub>10</sub></span>
+        <input id="theta10Slider" type="range" min="0" max="3.141592653589793" step="0.01" value="0.79">
+        <span class="slider-value" id="theta10SliderValue"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const TAU = Math.PI * 2;
+    const samples = 400;
+    const theta10Arr = Array.from({ length: samples }, (_, i) => (Math.PI * i) / (samples - 1));
+
+    const colors = {
+      bg: "#14142a",
+      plot: "#0c0c20",
+      line: "#33335a",
+      grid: "rgba(136, 136, 187, 0.16)",
+      tick: "#9999bb",
+      text: "#dde0ff",
+      cyan: "#4fc3f7",
+      orange: "#ffb74d",
+      green: "#88e888",
+      red: "#ff8899",
+      violet: "#ccaaff",
+      yellow: "#ffdd55",
+      hot: "#ff6644",
+      white: "#ffffff"
+    };
+
+    const els = {
+      main: document.getElementById("mainCanvas"),
+      mini: [
+        document.getElementById("theta1Canvas"),
+        document.getElementById("theta2Canvas"),
+        document.getElementById("thetaCanvas")
+      ],
+      V: document.getElementById("vInput"),
+      v10: document.getElementById("v10Input"),
+      v20: document.getElementById("v20Input"),
+      slider: document.getElementById("theta10Slider"),
+      sliderValue: document.getElementById("theta10SliderValue"),
+      values: {
+        theta1Rad: document.getElementById("theta1Rad"),
+        theta1Deg: document.getElementById("theta1Deg"),
+        theta2Rad: document.getElementById("theta2Rad"),
+        theta2Deg: document.getElementById("theta2Deg"),
+        thetaRad: document.getElementById("thetaRad"),
+        thetaDeg: document.getElementById("thetaDeg"),
+        theta10Rad: document.getElementById("theta10Rad"),
+        theta10Deg: document.getElementById("theta10Deg"),
+        thetaCritRad: document.getElementById("thetaCritRad"),
+        thetaCritDeg: document.getElementById("thetaCritDeg")
+      }
+    };
+
+    function resizeCanvas(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width * dpr));
+      const height = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width: rect.width, height: rect.height };
+    }
+
+    function fmtRad(v) {
+      return `${v.toFixed(2)} rad`;
+    }
+
+    function fmtDeg(v) {
+      return `${(v * 180 / Math.PI).toFixed(2)}°`;
+    }
+
+    function thetaCritValue(V, v10, v20) {
+      const a = v10 / V;
+      const b = v20 / V;
+      const denom = 1 - a * b;
+      if (Math.abs(denom) < 1e-12) return null;
+      const rhs = (b - a) / denom;
+      if (rhs < -1 || rhs > 1) return null;
+      return Math.acos(rhs);
+    }
+
+    function computeAngles(V, v10, v20, arr) {
+      const th1 = [];
+      const th2 = [];
+      const th = [];
+      for (const theta10 of arr) {
+        const r10 = [v10 * Math.cos(theta10), v10 * Math.sin(theta10)];
+        const r20 = [-v20 * Math.cos(theta10), -v20 * Math.sin(theta10)];
+        const v1 = [r10[0] + V, r10[1]];
+        const v2 = [r20[0] + V, r20[1]];
+        const phi1 = Math.atan2(v1[1], v1[0]);
+        const phi2 = Math.atan2(v2[1], v2[0]);
+        th1.push(Math.abs(phi1));
+        th2.push(Math.abs(phi2));
+        th.push(Math.abs(phi1 - phi2));
+      }
+      return [th1, th2, th];
+    }
+
+    function clear(ctx, w, h) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = colors.plot;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    function makeMapper(w, h, xmin, xmax, ymin, ymax, pad) {
+      const plotW = Math.max(1, w - pad.left - pad.right);
+      const plotH = Math.max(1, h - pad.top - pad.bottom);
+      return {
+        x: value => pad.left + ((value - xmin) / (xmax - xmin)) * plotW,
+        y: value => pad.top + (1 - (value - ymin) / (ymax - ymin)) * plotH,
+        plotW,
+        plotH
+      };
+    }
+
+    function equalizeBoundsForCanvas(xmin, xmax, ymin, ymax, w, h, pad) {
+      const plotW = Math.max(1, w - pad.left - pad.right);
+      const plotH = Math.max(1, h - pad.top - pad.bottom);
+      const screenAspect = plotW / plotH;
+      const cx = (xmin + xmax) / 2;
+      const cy = (ymin + ymax) / 2;
+      let xRange = xmax - xmin;
+      let yRange = ymax - ymin;
+
+      if (xRange / yRange < screenAspect) {
+        xRange = yRange * screenAspect;
+      } else {
+        yRange = xRange / screenAspect;
+      }
+
+      return {
+        xmin: cx - xRange / 2,
+        xmax: cx + xRange / 2,
+        ymin: cy - yRange / 2,
+        ymax: cy + yRange / 2
+      };
+    }
+
+    function drawGrid(ctx, w, h, xmin, xmax, ymin, ymax, pad, xticks, yticks, xlabel, ylabel) {
+      const map = makeMapper(w, h, xmin, xmax, ymin, ymax, pad);
+      ctx.save();
+      ctx.strokeStyle = colors.grid;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([5, 5]);
+      ctx.font = "12px Arial";
+      ctx.fillStyle = colors.tick;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+
+      for (const t of xticks) {
+        const x = map.x(t.value);
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, h - pad.bottom);
+        ctx.stroke();
+        if (t.label !== "") ctx.fillText(t.label, x, h - pad.bottom + 8);
+      }
+
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const t of yticks) {
+        const y = map.y(t.value);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+        if (t.label !== "") ctx.fillText(t.label, pad.left - 8, y);
+      }
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = colors.line;
+      ctx.strokeRect(pad.left, pad.top, map.plotW, map.plotH);
+      ctx.fillStyle = colors.tick;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(xlabel, pad.left + map.plotW / 2, h - 6);
+
+      ctx.save();
+      ctx.translate(12, pad.top + map.plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(ylabel, 0, 0);
+      ctx.restore();
+      ctx.restore();
+      return map;
+    }
+
+    function niceTicks(min, max, count = 5) {
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) return [{ value: min, label: min.toFixed(1) }];
+      const span = max - min;
+      const raw = span / Math.max(1, count - 1);
+      const pow = 10 ** Math.floor(Math.log10(raw));
+      const step = [1, 2, 5, 10].find(n => n * pow >= raw) * pow;
+      const start = Math.ceil(min / step) * step;
+      const ticks = [];
+      for (let v = start; v <= max + step * 0.5; v += step) {
+        ticks.push({ value: v, label: Math.abs(v) < 1e-12 ? "0" : v.toFixed(step < 0.1 ? 2 : 1) });
+      }
+      return ticks;
+    }
+
+    function drawCircle(ctx, map, r, color) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.75;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 240; i++) {
+        const a = TAU * i / 240;
+        const x = map.x(r * Math.cos(a));
+        const y = map.y(r * Math.sin(a));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawArrow(ctx, map, start, end, color, label, dx = 0.03, dy = 0.03) {
+      const x1 = map.x(start[0]);
+      const y1 = map.y(start[1]);
+      const x2 = map.x(end[0]);
+      const y2 = map.y(end[1]);
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const head = 10;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+
+      const mid = [(start[0] + end[0]) / 2 + dx, (start[1] + end[1]) / 2 + dy];
+      drawVectorLabel(ctx, map.x(mid[0]), map.y(mid[1]), label.base, label.sub, color);
+      ctx.restore();
+    }
+
+    function drawVectorLabel(ctx, x, y, base, sub, color) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+
+      ctx.font = "italic 18px 'Times New Roman', serif";
+      const baseWidth = ctx.measureText(base).width;
+      ctx.font = "13px 'Times New Roman', serif";
+      const subWidth = sub ? ctx.measureText(sub).width : 0;
+      const totalWidth = baseWidth + subWidth + 1;
+      const left = x - totalWidth / 2;
+      const baseline = y + 6;
+
+      ctx.font = "italic 18px 'Times New Roman', serif";
+      ctx.fillText(base, left, baseline);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(left - 1, baseline - 22);
+      ctx.lineTo(left + baseWidth + 3, baseline - 22);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(left + baseWidth + 3, baseline - 22);
+      ctx.lineTo(left + baseWidth - 2, baseline - 25);
+      ctx.moveTo(left + baseWidth + 3, baseline - 22);
+      ctx.lineTo(left + baseWidth - 2, baseline - 19);
+      ctx.stroke();
+
+      if (sub) {
+        ctx.font = "13px 'Times New Roman', serif";
+        ctx.fillText(sub, left + baseWidth + 1, baseline + 4);
+      }
+      ctx.restore();
+    }
+
+    function drawDashedLine(ctx, map, start, end, color) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(map.x(start[0]), map.y(start[1]));
+      ctx.lineTo(map.x(end[0]), map.y(end[1]));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function pixelDistance(map, a, b) {
+      return Math.hypot(map.x(a[0]) - map.x(b[0]), map.y(a[1]) - map.y(b[1]));
+    }
+
+    function normalizeAngle(angle) {
+      let a = angle;
+      while (a <= -Math.PI) a += TAU;
+      while (a > Math.PI) a -= TAU;
+      return a;
+    }
+
+    function drawAngleArc(ctx, map, center, startAngle, endAngle, radius, color, label, labelGap = 13) {
+      const cx = map.x(center[0]);
+      const cy = map.y(center[1]);
+      const delta = normalizeAngle(endAngle - startAngle);
+      const steps = Math.max(10, Math.ceil(Math.abs(delta) * 32));
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const a = startAngle + delta * i / steps;
+        const x = cx + radius * Math.cos(a);
+        const y = cy - radius * Math.sin(a);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      const mid = startAngle + delta / 2;
+      const lx = cx + (radius + labelGap) * Math.cos(mid);
+      const ly = cy - (radius + labelGap) * Math.sin(mid);
+      ctx.font = "italic 18px 'Times New Roman', serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, lx, ly);
+      ctx.restore();
+    }
+
+    function drawBoundedAngleArc(ctx, map, center, firstEnd, secondEnd, color, label, preferredRadius, labelGap = 13) {
+      const firstAngle = Math.atan2(firstEnd[1] - center[1], firstEnd[0] - center[0]);
+      const secondAngle = Math.atan2(secondEnd[1] - center[1], secondEnd[0] - center[0]);
+      const firstLength = pixelDistance(map, center, firstEnd);
+      const secondLength = pixelDistance(map, center, secondEnd);
+      const radius = Math.max(14, Math.min(preferredRadius, firstLength * 0.33, secondLength * 0.33));
+      drawAngleArc(ctx, map, center, firstAngle, secondAngle, radius, color, label, labelGap);
+    }
+
+    function drawPoint(ctx, map, p) {
+      ctx.save();
+      ctx.fillStyle = "#ff4c6a";
+      ctx.beginPath();
+      ctx.arc(map.x(p[0]), map.y(p[1]), 5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawMain(V, v10, v20, theta10) {
+      const { ctx, width: w, height: h } = resizeCanvas(els.main);
+      clear(ctx, w, h);
+
+      const Vstart = [-V, 0];
+      const Vend = [0, 0];
+      const r10 = [v10 * Math.cos(theta10), v10 * Math.sin(theta10)];
+      const r20 = [-v20 * Math.cos(theta10), -v20 * Math.sin(theta10)];
+      const xExtension = [Math.max(V, v10, v20) * 0.78, 0];
+      const pts = [
+        Vstart, Vend, xExtension, r10, r20,
+        [v10, 0], [-v10, 0], [0, v10], [0, -v10],
+        [v20, 0], [-v20, 0], [0, v20], [0, -v20]
+      ];
+
+      const xs = pts.map(p => p[0]);
+      const ys = pts.map(p => p[1]);
+      const xmn = Math.min(...xs);
+      const xmx = Math.max(...xs);
+      const ymn = Math.min(...ys);
+      const ymx = Math.max(...ys);
+      const span = Math.max(xmx - xmn, ymx - ymn);
+      const cx = (xmn + xmx) / 2;
+      const cy = (ymn + ymx) / 2;
+      const half = span / 2 + Math.max(0.2 * span, 0.12);
+      const pad = { left: 54, right: 18, top: 18, bottom: 45 };
+      const bounds = equalizeBoundsForCanvas(cx - half, cx + half, cy - half, cy + half, w, h, pad);
+      const map = drawGrid(ctx, w, h, bounds.xmin, bounds.xmax, bounds.ymin, bounds.ymax, pad, niceTicks(bounds.xmin, bounds.xmax, 7), niceTicks(bounds.ymin, bounds.ymax, 7), "x  velocity", "y  velocity");
+
+      drawCircle(ctx, map, v10, colors.cyan);
+      drawCircle(ctx, map, v20, colors.orange);
+      drawDashedLine(ctx, map, Vend, xExtension, colors.white);
+      drawPoint(ctx, map, r10);
+      drawPoint(ctx, map, r20);
+      drawArrow(ctx, map, Vstart, Vend, colors.white, { base: "V", sub: "" });
+      drawArrow(ctx, map, [0, 0], r10, colors.cyan, { base: "v", sub: "10" });
+      drawArrow(ctx, map, [0, 0], r20, colors.orange, { base: "v", sub: "20" });
+      drawArrow(ctx, map, Vstart, r10, colors.green, { base: "v", sub: "1" });
+      drawArrow(ctx, map, Vstart, r20, colors.red, { base: "v", sub: "2" });
+
+      const arcBase = Math.max(22, Math.min(w, h) * 0.07);
+      drawBoundedAngleArc(ctx, map, Vstart, Vend, r10, colors.green, "θ₁", arcBase);
+      drawBoundedAngleArc(ctx, map, Vstart, Vend, r20, colors.red, "θ₂", arcBase * 1.28);
+      drawBoundedAngleArc(ctx, map, Vend, xExtension, r10, colors.cyan, "θ₁₀", arcBase * 0.92);
+    }
+
+    function drawMini(canvas, xArr, yArr, cursor, color, ylabel, showX) {
+      const { ctx, width: w, height: h } = resizeCanvas(canvas);
+      clear(ctx, w, h);
+      const yminRaw = Math.min(...yArr);
+      const ymaxRaw = Math.max(...yArr);
+      const ypad = 0.08 * (ymaxRaw - yminRaw + 1e-9);
+      const ymin = yminRaw - ypad;
+      const ymax = ymaxRaw + ypad;
+      const pad = { left: 46, right: 14, top: 14, bottom: showX ? 54 : 14 };
+      const piTicks = [
+        { value: 0, label: showX ? "0" : "" },
+        { value: Math.PI / 4, label: showX ? "π/4" : "" },
+        { value: Math.PI / 2, label: showX ? "π/2" : "" },
+        { value: 3 * Math.PI / 4, label: showX ? "3π/4" : "" },
+        { value: Math.PI, label: showX ? "π" : "" }
+      ];
+      const map = drawGrid(ctx, w, h, 0, Math.PI, ymin, ymax, pad, piTicks, niceTicks(ymin, ymax, 4), showX ? "θ₁₀" : "", ylabel);
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      xArr.forEach((x, i) => {
+        const px = map.x(x);
+        const py = map.y(yArr[i]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.58)";
+      ctx.setLineDash([5, 5]);
+      const cx = map.x(cursor);
+      ctx.beginPath();
+      ctx.moveTo(cx, pad.top);
+      ctx.lineTo(cx, h - pad.bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      let minIdx = 0;
+      let maxIdx = 0;
+      for (let i = 1; i < yArr.length; i++) {
+        if (yArr[i] < yArr[minIdx]) minIdx = i;
+        if (yArr[i] > yArr[maxIdx]) maxIdx = i;
+      }
+      drawExtrema(ctx, map, xArr[minIdx], yArr[minIdx], "min");
+      drawExtrema(ctx, map, xArr[maxIdx], yArr[maxIdx], "max");
+    }
+
+    function drawExtrema(ctx, map, x, y, kind) {
+      const px = map.x(x);
+      const py = map.y(y);
+      const isMin = kind === "min";
+      ctx.save();
+      ctx.fillStyle = isMin ? colors.yellow : colors.hot;
+      ctx.beginPath();
+      if (isMin) {
+        ctx.moveTo(px - 6, py - 5);
+        ctx.lineTo(px + 6, py - 5);
+        ctx.lineTo(px, py + 6);
+      } else {
+        ctx.moveTo(px - 6, py + 5);
+        ctx.lineTo(px + 6, py + 5);
+        ctx.lineTo(px, py - 6);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = "11px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = isMin ? "top" : "bottom";
+      ctx.fillText(`${(y * 180 / Math.PI).toFixed(1)}°`, px, py + (isMin ? 9 : -9));
+      ctx.restore();
+    }
+
+    function setValue(radId, degId, value) {
+      els.values[radId].textContent = fmtRad(value);
+      els.values[degId].textContent = fmtDeg(value);
+    }
+
+    function readPositive(input) {
+      const value = Number(input.value);
+      return Number.isFinite(value) && value > 0 ? value : null;
+    }
+
+    function normalizeNumericInput(input) {
+      const value = readPositive(input);
+      if (value !== null) input.value = value.toFixed(2);
+    }
+
+    function limitDecimalInput(input) {
+      const value = input.value;
+      const match = value.match(/^(\d+(?:\.\d{0,2})?)/);
+      if (match && match[0] !== value) input.value = match[0];
+    }
+
+    function update() {
+      const V = readPositive(els.V);
+      const v10 = readPositive(els.v10);
+      const v20 = readPositive(els.v20);
+      if (V === null || v10 === null || v20 === null) return;
+
+      const theta10 = Number(els.slider.value);
+      const r10 = [v10 * Math.cos(theta10), v10 * Math.sin(theta10)];
+      const r20 = [-v20 * Math.cos(theta10), -v20 * Math.sin(theta10)];
+      const v1 = [r10[0] + V, r10[1]];
+      const v2 = [r20[0] + V, r20[1]];
+      const phi1 = Math.atan2(v1[1], v1[0]);
+      const phi2 = Math.atan2(v2[1], v2[0]);
+      const theta1 = Math.abs(phi1);
+      const theta2 = Math.abs(phi2);
+      const theta = Math.abs(phi1 - phi2);
+      const thetaCrit = thetaCritValue(V, v10, v20);
+
+      setValue("theta1Rad", "theta1Deg", theta1);
+      setValue("theta2Rad", "theta2Deg", theta2);
+      setValue("thetaRad", "thetaDeg", theta);
+      setValue("theta10Rad", "theta10Deg", theta10);
+      els.sliderValue.textContent = fmtRad(theta10);
+
+      if (thetaCrit === null) {
+        els.values.thetaCritRad.textContent = "-";
+        els.values.thetaCritDeg.textContent = "not real";
+        els.values.thetaCritRad.style.color = "#444466";
+        els.values.thetaCritDeg.style.color = "#333355";
+      } else {
+        els.values.thetaCritRad.textContent = fmtRad(thetaCrit);
+        els.values.thetaCritDeg.textContent = fmtDeg(thetaCrit);
+        els.values.thetaCritRad.style.color = "#f0f0ff";
+        els.values.thetaCritDeg.style.color = "#9999cc";
+      }
+
+      const curves = computeAngles(V, v10, v20, theta10Arr);
+      drawMain(V, v10, v20, theta10);
+      drawMini(els.mini[0], theta10Arr, curves[0], theta10, colors.green, "θ₁", false);
+      drawMini(els.mini[1], theta10Arr, curves[1], theta10, colors.red, "θ₂", false);
+      drawMini(els.mini[2], theta10Arr, curves[2], theta10, colors.violet, "θ", true);
+    }
+
+    [els.V, els.v10, els.v20, els.slider].forEach(input => {
+      input.addEventListener("input", update);
+      input.addEventListener("change", update);
+    });
+    [els.V, els.v10, els.v20].forEach(input => {
+      input.addEventListener("input", () => {
+        limitDecimalInput(input);
+        update();
+      });
+      input.addEventListener("change", () => {
+        normalizeNumericInput(input);
+        update();
+      });
+    });
+    window.addEventListener("resize", update);
+    update();
+  </script>
+</body>
+</html>
